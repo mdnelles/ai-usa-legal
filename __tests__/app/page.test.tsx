@@ -143,7 +143,9 @@ describe("Home page", () => {
     await userEvent.type(screen.getByPlaceholderText(queryPlaceholder), "fail");
     await userEvent.click(screen.getByRole("button", { name: translations.en.search }));
 
-    await waitFor(() => expect(screen.getByText(/Search failed: 500/)).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText(/Search failed: 500 \(Internal Server Error\)/)).toBeInTheDocument()
+    );
   });
 
   it("fetches total count when count URL is provided", async () => {

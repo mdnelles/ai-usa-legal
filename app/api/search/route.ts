@@ -44,6 +44,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(data);
   } catch (err) {
     console.error(err);
-    return NextResponse.json({ error: "Search failed" }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Search failed";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

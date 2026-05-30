@@ -73,7 +73,7 @@ describe("GET /api/search", () => {
     const res = await GET(makeRequest({ type: "o" }));
     expect(res.status).toBe(500);
     const body = await res.json();
-    expect(body.error).toBe("Search failed");
+    expect(body.error).toBe("network fail");
   });
 
   it.each([

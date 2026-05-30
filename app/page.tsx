@@ -8,6 +8,7 @@ import DetailPanel from "@/components/DetailPanel";
 import SearchProgressOverlay from "@/components/SearchProgressOverlay";
 import { useDarkMode, useLang } from "@/components/Providers";
 import { fetchWithRateLimitRetry, rateLimitUserMessage } from "@/lib/rate-limit-client";
+import { getSearchErrorMessage } from "@/lib/http-errors";
 import type { SearchParams, SearchResult, SearchHit, SearchType } from "@/lib/types";
 
 function isAbortError(e: unknown): boolean {
@@ -56,7 +57,7 @@ export default function Home() {
           (seconds) => setLoadingMessage(rateLimitUserMessage(lang, "search", seconds)),
           controller.signal
         );
-        if (!res.ok) throw new Error(`Search failed: ${res.status}`);
+        if (!res.ok) throw new Error(await getSearchErrorMessage(res, lang));
         const data: SearchResult = await res.json();
         data.results = filterResults(data.results);
         setResults(data);
@@ -74,7 +75,7 @@ export default function Home() {
         }
       } catch (e) {
         if (isAbortError(e)) return;
-        setError(e instanceof Error ? e.message : "Search failed");
+        setError(e instanceof Error ? e.message : t.searchFailedPrefix);
       } finally {
         if (searchAbortRef.current === controller) {
           searchAbortRef.current = null;
@@ -83,7 +84,7 @@ export default function Home() {
         }
       }
     },
-    [lang, t.searching]
+    [lang, t.searching, t.searchFailedPrefix]
   );
 
   /** Filter out results with no usable title. */
