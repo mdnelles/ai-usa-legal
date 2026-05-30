@@ -1,6 +1,9 @@
+/** @jest-environment node */
 import {
+  fetchWithRateLimitRetry,
   formatRateLimitMessage,
   rateLimitUserMessage,
+  sleep,
 } from "@/lib/rate-limit-client";
 
 describe("rate-limit-client", () => {
@@ -21,5 +24,38 @@ describe("rate-limit-client", () => {
     expect(rateLimitUserMessage("en", "ai", 3)).toBe(
       "Please wait 3 more seconds before your next voice query."
     );
+  });
+
+  it("retries after waiting out a 429 cooldown", async () => {
+    jest.useFakeTimers();
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ retryAfter: 2 }), { status: 429 })
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+
+    global.fetch = fetchMock as typeof fetch;
+    const countdowns: number[] = [];
+
+    const promise = fetchWithRateLimitRetry("/api/search?q=test", undefined, "en", "search", (s) => {
+      countdowns.push(s);
+    });
+
+    await jest.advanceTimersByTimeAsync(2000);
+    const res = await promise;
+
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(countdowns).toEqual([2, 1]);
+    jest.useRealTimers();
+  });
+
+  it("sleep resolves after the given delay", async () => {
+    jest.useFakeTimers();
+    const done = sleep(500).then(() => "ok");
+    await jest.advanceTimersByTimeAsync(500);
+    await expect(done).resolves.toBe("ok");
+    jest.useRealTimers();
   });
 });

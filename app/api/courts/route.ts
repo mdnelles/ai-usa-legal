@@ -1,11 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getCourts } from "@/lib/courtlistener";
-import { enforceSearchRateLimit } from "@/lib/rate-limit";
 
-export async function GET(req: NextRequest) {
-  const limited = enforceSearchRateLimit(req);
-  if (limited) return limited;
-
+export async function GET() {
   try {
     const courts = await getCourts();
     return NextResponse.json(courts);

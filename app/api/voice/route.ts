@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import { enforceAiRateLimit } from "@/lib/rate-limit";
+import { commitAiRateLimit, enforceAiRateLimit, aiRateLimitKey } from "@/lib/rate-limit";
 import type { VoiceQueryResult } from "@/lib/types";
 
 const SYSTEM = `You are a legal search assistant helping map spoken queries to structured search parameters for CourtListener's opinion search API.
@@ -97,7 +97,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Model returned invalid JSON" }, { status: 500 });
     }
 
-    return NextResponse.json({ ...parsed, transcript: messages.map((m) => m.content).join(" / ") });
+    commitAiRateLimit(aiRateLimitKey(req));
+    return NextResponse.json({
+      ...parsed,
+      transcript: messages.map((m) => m.content).join(" / "),
+    });
   } catch (err) {
     console.error("Voice route error:", err);
     const message = err instanceof Error ? err.message : String(err);

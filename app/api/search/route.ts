@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchOpinions, searchAudio } from "@/lib/courtlistener";
-import { enforceSearchRateLimit } from "@/lib/rate-limit";
+import { commitSearchRateLimit, enforceSearchRateLimit, searchRateLimitKey } from "@/lib/rate-limit";
 import type { SearchParams, SearchType } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
@@ -40,6 +40,7 @@ export async function GET(req: NextRequest) {
     const data = type === "oa"
       ? await searchAudio(params)
       : await searchOpinions(params);
+    commitSearchRateLimit(searchRateLimitKey(req));
     return NextResponse.json(data);
   } catch (err) {
     console.error(err);

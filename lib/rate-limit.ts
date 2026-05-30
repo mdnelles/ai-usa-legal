@@ -26,8 +26,8 @@ function envInt(name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-export const SEARCH_MIN_INTERVAL_SEC = envInt("RATE_LIMIT_SEARCH_SECONDS", 10);
-export const AI_MAX_PER_MINUTE = envInt("RATE_LIMIT_AI_PER_MINUTE", 10);
+export const SEARCH_MIN_INTERVAL_SEC = envInt("RATE_LIMIT_SEARCH_SECONDS", 30);
+export const AI_MAX_PER_MINUTE = envInt("RATE_LIMIT_AI_PER_MINUTE", 30);
 
 function pruneWindowBucket(bucket: WindowBucket, now: number, windowMs: number) {
   bucket.timestamps = bucket.timestamps.filter((t) => now - t < windowMs);
@@ -57,35 +57,60 @@ export function getClientIp(req: NextRequest): string {
   return "unknown";
 }
 
-/** Minimum seconds between CourtListener-backed API calls for one client. */
-export function checkSearchRateLimit(clientKey: string): RateLimitResult {
+export function searchRateLimitKey(req: NextRequest): string {
+  return `search:${getClientIp(req)}`;
+}
+
+export function aiRateLimitKey(req: NextRequest): string {
+  return `ai:${getClientIp(req)}`;
+}
+
+/** Check whether a CourtListener-backed call is allowed (does not consume quota). */
+export function peekSearchRateLimit(clientKey: string): RateLimitResult {
   const now = Date.now();
   pruneStaleEntries(now, 5 * 60 * 1000);
 
   const intervalMs = SEARCH_MIN_INTERVAL_SEC * 1000;
   const bucket = intervalBuckets.get(clientKey);
-  if (bucket && now - bucket.lastAt < intervalMs) {
-    const retryAfter = Math.max(1, Math.ceil((intervalMs - (now - bucket.lastAt)) / 1000));
-    return { allowed: false, retryAfter };
+  if (!bucket) return { allowed: true, retryAfter: 0 };
+
+  const elapsed = now - bucket.lastAt;
+  if (elapsed >= intervalMs) {
+    // Interval fully elapsed — wipe the slate so the next search starts fresh.
+    intervalBuckets.delete(clientKey);
+    return { allowed: true, retryAfter: 0 };
   }
 
-  intervalBuckets.set(clientKey, { lastAt: now });
-  return { allowed: true, retryAfter: 0 };
+  const retryAfter = Math.max(1, Math.ceil((intervalMs - elapsed) / 1000));
+  return { allowed: false, retryAfter };
 }
 
-/** Max AI / voice requests per rolling minute for one client. */
-export function checkAiRateLimit(clientKey: string): RateLimitResult {
+/** Record a successful CourtListener-backed call. Only successful responses should commit. */
+export function commitSearchRateLimit(clientKey: string): void {
+  intervalBuckets.set(clientKey, { lastAt: Date.now() });
+}
+
+/** @deprecated Use peekSearchRateLimit — kept for tests. */
+export function checkSearchRateLimit(clientKey: string): RateLimitResult {
+  const peek = peekSearchRateLimit(clientKey);
+  if (peek.allowed) commitSearchRateLimit(clientKey);
+  return peek;
+}
+
+/** Check whether an AI / voice call is allowed (does not consume quota). */
+export function peekAiRateLimit(clientKey: string): RateLimitResult {
   const now = Date.now();
   const windowMs = 60_000;
   pruneStaleEntries(now, 5 * 60 * 1000);
 
   let bucket = windowBuckets.get(clientKey);
-  if (!bucket) {
-    bucket = { timestamps: [] };
-    windowBuckets.set(clientKey, bucket);
-  }
+  if (!bucket) return { allowed: true, retryAfter: 0 };
 
   pruneWindowBucket(bucket, now, windowMs);
+  if (bucket.timestamps.length === 0) {
+    windowBuckets.delete(clientKey);
+    return { allowed: true, retryAfter: 0 };
+  }
 
   if (bucket.timestamps.length >= AI_MAX_PER_MINUTE) {
     const oldest = bucket.timestamps[0] ?? now;
@@ -93,8 +118,27 @@ export function checkAiRateLimit(clientKey: string): RateLimitResult {
     return { allowed: false, retryAfter };
   }
 
-  bucket.timestamps.push(now);
   return { allowed: true, retryAfter: 0 };
+}
+
+/** Record a successful AI / voice call. */
+export function commitAiRateLimit(clientKey: string): void {
+  const now = Date.now();
+  const windowMs = 60_000;
+  let bucket = windowBuckets.get(clientKey);
+  if (!bucket) {
+    bucket = { timestamps: [] };
+    windowBuckets.set(clientKey, bucket);
+  }
+  pruneWindowBucket(bucket, now, windowMs);
+  bucket.timestamps.push(now);
+}
+
+/** @deprecated Use peekAiRateLimit — kept for tests. */
+export function checkAiRateLimit(clientKey: string): RateLimitResult {
+  const peek = peekAiRateLimit(clientKey);
+  if (peek.allowed) commitAiRateLimit(clientKey);
+  return peek;
 }
 
 export function rateLimitMessage(retryAfter: number, kind: RateLimitKind): string {
@@ -122,16 +166,14 @@ export function rateLimitResponse(retryAfter: number, kind: RateLimitKind): Next
 
 export function enforceSearchRateLimit(req: NextRequest): NextResponse | null {
   if (process.env.RATE_LIMIT_DISABLED === "true") return null;
-  const ip = getClientIp(req);
-  const result = checkSearchRateLimit(`search:${ip}`);
+  const result = peekSearchRateLimit(searchRateLimitKey(req));
   if (!result.allowed) return rateLimitResponse(result.retryAfter, "search");
   return null;
 }
 
 export function enforceAiRateLimit(req: NextRequest): NextResponse | null {
   if (process.env.RATE_LIMIT_DISABLED === "true") return null;
-  const ip = getClientIp(req);
-  const result = checkAiRateLimit(`ai:${ip}`);
+  const result = peekAiRateLimit(aiRateLimitKey(req));
   if (!result.allowed) return rateLimitResponse(result.retryAfter, "ai");
   return null;
 }

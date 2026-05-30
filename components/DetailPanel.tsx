@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import type { SearchHit, OpinionCluster, Opinion } from "@/lib/types";
 import { useLang } from "@/components/Providers";
-import { getRateLimitErrorMessage } from "@/lib/rate-limit-client";
+import { fetchWithRateLimitRetry, rateLimitUserMessage } from "@/lib/rate-limit-client";
 
 interface Props {
   hit: SearchHit | null;
@@ -141,19 +141,21 @@ export default function DetailPanel({ hit, onClose }: Props) {
     window.speechSynthesis?.cancel();
     setReading(false);
     setLoading(true);
-    fetch(`/api/cluster/${hit.cluster_id}`)
+    fetchWithRateLimitRetry(
+      `/api/cluster/${hit.cluster_id}`,
+      undefined,
+      lang,
+      "search",
+      (seconds) => setFetchError(rateLimitUserMessage(lang, "search", seconds))
+    )
       .then(async (r) => {
-        if (r.status === 429) {
-          const msg = await getRateLimitErrorMessage(r, lang, "search");
-          throw new Error(msg ?? t.rateLimitSearch.replace("{seconds}", "10"));
-        }
         if (!r.ok) throw new Error("Failed to load case details");
         return r.json();
       })
       .then(setDetail)
       .catch((e) => setFetchError(e instanceof Error ? e.message : "Failed to load case details"))
       .finally(() => setLoading(false));
-  }, [hit?.cluster_id, lang, t.rateLimitSearch]);
+  }, [hit?.cluster_id, lang]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };

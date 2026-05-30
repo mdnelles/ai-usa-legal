@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { enforceSearchRateLimit } from "@/lib/rate-limit";
+import { commitSearchRateLimit, enforceSearchRateLimit, searchRateLimitKey } from "@/lib/rate-limit";
 
 const BASE = "https://www.courtlistener.com/api/rest/v4";
 
@@ -30,5 +30,6 @@ export async function GET(
   const cluster = await clusterRes.json();
   const opinions = opinionsRes.ok ? await opinionsRes.json() : { results: [] };
 
+  commitSearchRateLimit(searchRateLimitKey(req));
   return NextResponse.json({ cluster, opinions: opinions.results });
 }

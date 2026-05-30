@@ -110,7 +110,9 @@ describe("DetailPanel", () => {
 
   it("fetches cluster detail on mount", async () => {
     render(<DetailPanel hit={makeHit()} onClose={jest.fn()} />);
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith("/api/cluster/999"));
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith("/api/cluster/999", undefined)
+    );
   });
 
   it("shows attorneys from cluster after loading", async () => {
@@ -176,7 +178,9 @@ describe("DetailPanel", () => {
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
 
     rerender(<DetailPanel hit={makeHit({ cluster_id: 888 })} onClose={jest.fn()} />);
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith("/api/cluster/888"));
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith("/api/cluster/888", undefined)
+    );
   });
 
   it("shows loading spinner while fetching", () => {

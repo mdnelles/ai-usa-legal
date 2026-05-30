@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { SearchParams, VoiceQueryResult } from "@/lib/types";
 import { useLang } from "@/components/Providers";
-import { getRateLimitErrorMessage } from "@/lib/rate-limit-client";
+import { fetchWithRateLimitRetry, rateLimitUserMessage } from "@/lib/rate-limit-client";
 
 interface Props {
   onResult: (params: Partial<SearchParams>) => void;
@@ -83,16 +83,25 @@ export default function VoiceSearch({ onResult }: Props) {
       setState("processing");
 
       try {
-        const res = await fetch("/api/voice", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: conversationRef.current }),
-        });
+        const res = await fetchWithRateLimitRetry(
+          "/api/voice",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ messages: conversationRef.current }),
+          },
+          lang,
+          "ai",
+          (seconds) => {
+            const msg = rateLimitUserMessage(lang, "ai", seconds);
+            setErrorMsg(msg);
+          }
+        );
 
         if (res.status === 429) {
-          const msg = await getRateLimitErrorMessage(res, lang, "ai");
-          speak(msg ?? t.rateLimitVoice.replace("{seconds}", "10"), speechLang);
-          setErrorMsg(msg ?? t.rateLimitVoice.replace("{seconds}", "10"));
+          const msg = rateLimitUserMessage(lang, "ai", 30);
+          speak(msg, speechLang);
+          setErrorMsg(msg);
           setState("error");
           return;
         }
