@@ -124,4 +124,32 @@ describe("ResultCard", () => {
     render(<ResultCard hit={makeHit({ duration: 3725 })} type="oa" onClick={jest.fn()} />);
     expect(screen.getByText("⏱ 62:05")).toBeInTheDocument();
   });
+
+  it("falls back to citation when names and docket are empty", () => {
+    render(
+      <ResultCard
+        hit={makeHit({ caseName: "", caseNameFull: "", docketNumber: "", docket_number: "" })}
+        type="o"
+        onClick={jest.fn()}
+      />
+    );
+    expect(screen.getByText("123 U.S. 456")).toBeInTheDocument();
+  });
+
+  it('shows "Untitled Opinion" when no title metadata exists', () => {
+    render(
+      <ResultCard
+        hit={makeHit({
+          caseName: "",
+          caseNameFull: "",
+          docketNumber: "",
+          docket_number: "",
+          citation: [],
+        })}
+        type="o"
+        onClick={jest.fn()}
+      />
+    );
+    expect(screen.getByText("Untitled Opinion")).toBeInTheDocument();
+  });
 });

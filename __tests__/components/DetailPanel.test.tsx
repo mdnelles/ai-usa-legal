@@ -173,4 +173,36 @@ describe("DetailPanel", () => {
     rerender(<DetailPanel hit={makeHit({ cluster_id: 888 })} onClose={jest.fn()} />);
     await waitFor(() => expect(global.fetch).toHaveBeenCalledWith("/api/cluster/888"));
   });
+
+  it("shows loading spinner while fetching", () => {
+    global.fetch = jest.fn(() => new Promise(() => {}));
+    render(<DetailPanel hit={makeHit()} onClose={jest.fn()} />);
+    expect(screen.getByText("Loading case details…")).toBeInTheDocument();
+  });
+
+  it("shows Read Page button after load and starts speech synthesis", async () => {
+    window.speechSynthesis = {
+      cancel: jest.fn(),
+      speak: jest.fn(),
+    } as unknown as SpeechSynthesis;
+
+    render(<DetailPanel hit={makeHit()} onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText("Read Page")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByText("Read Page"));
+    expect(window.speechSynthesis.speak).toHaveBeenCalled();
+  });
+
+  it("opens print window when Save as PDF is clicked", async () => {
+    const mockDoc = { write: jest.fn(), close: jest.fn() };
+    const mockWin = { document: mockDoc, focus: jest.fn() };
+    window.open = jest.fn().mockReturnValue(mockWin);
+
+    render(<DetailPanel hit={makeHit()} onClose={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText("Save as PDF")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByText("Save as PDF"));
+    expect(window.open).toHaveBeenCalledWith("", "_blank");
+    expect(mockDoc.write).toHaveBeenCalled();
+  });
 });

@@ -76,6 +76,19 @@ describe("GET /api/search", () => {
     expect(body.error).toBe("Search failed");
   });
 
+  it.each([
+    ["stat_Unpublished", "stat_Unpublished"],
+    ["stat_Errata", "stat_Errata"],
+    ["stat_Separate", "stat_Separate"],
+    ["stat_In_chambers", "stat_In_chambers"],
+    ["stat_Relating_to", "stat_Relating_to"],
+    ["stat_Unknown", "stat_Unknown"],
+  ] as const)("maps %s=on to true", async (queryKey, paramKey) => {
+    await GET(makeRequest({ [queryKey]: "on" }));
+    const params = mockOpinions.mock.calls[0][0];
+    expect(params[paramKey]).toBe(true);
+  });
+
   it("returns JSON with results from lib", async () => {
     const data = { ...fakeResult, results: [{ caseName: "Test v State" }] };
     mockOpinions.mockResolvedValue(data);

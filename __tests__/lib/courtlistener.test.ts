@@ -8,7 +8,7 @@ const MOCK_TOKEN = "test-token-123";
 // Set env before importing the module
 process.env.COURTLISTENER_API_TOKEN = MOCK_TOKEN;
 
-import { searchOpinions, searchAudio, getCourts } from "@/lib/courtlistener";
+import { searchOpinions, searchAudio, getCourts, getAudio } from "@/lib/courtlistener";
 import type { SearchResult, Court } from "@/lib/types";
 
 const mockResult: SearchResult = {
@@ -134,5 +134,42 @@ describe("getCourts", () => {
     const result = await getCourts();
     expect(result).toHaveLength(2);
     expect(result.map((c) => c.id)).toEqual(["scotus", "ca9"]);
+  });
+});
+
+describe("getAudio", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("fetches audio detail by id", async () => {
+    const audio = { id: 42, case_name: "Oral Arg Test", duration: 3600 };
+    global.fetch = mockFetch(audio);
+    const result = await getAudio(42);
+
+    const [url, opts] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(url).toContain("/audio/42/");
+    expect((opts as RequestInit).headers).toMatchObject({
+      Authorization: `Token ${MOCK_TOKEN}`,
+    });
+    expect(result.case_name).toBe("Oral Arg Test");
+  });
+
+  it("throws when audio fetch fails", async () => {
+    global.fetch = mockFetch({}, 404);
+    await expect(getAudio(99)).rejects.toThrow(/Failed to fetch audio 99: 404/);
+  });
+});
+
+describe("auth", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    process.env.COURTLISTENER_API_TOKEN = MOCK_TOKEN;
+  });
+
+  it("throws when COURTLISTENER_API_TOKEN is not set", async () => {
+    delete process.env.COURTLISTENER_API_TOKEN;
+    global.fetch = mockFetch(mockResult);
+    await expect(searchOpinions({ type: "o" })).rejects.toThrow(
+      /COURTLISTENER_API_TOKEN is not set/
+    );
   });
 });
