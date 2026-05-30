@@ -74,17 +74,22 @@ describe("searchOpinions", () => {
   });
 
   it("throws a friendly message on 429 after retries", async () => {
-    global.fetch = jest.fn().mockResolvedValue({
+    const payload = {
+      detail: "Request was throttled. Rate limit exceeded: 125/day.",
+    };
+    const response = {
       ok: false,
       status: 429,
-      headers: { get: () => "0" }, // Retry-After = 0 for fast test
-      json: () => Promise.resolve({}),
-    });
+      headers: { get: () => "0" },
+      json: () => Promise.resolve(payload),
+      clone() {
+        return this;
+      },
+    };
+    global.fetch = jest.fn().mockResolvedValue(response);
 
-    await expect(searchOpinions({ type: "o" })).rejects.toThrow(
-      /rate limited/i
-    );
-  }, 10_000);
+    await expect(searchOpinions({ type: "o" })).rejects.toThrow(/125\/day/);
+  });
 
   it("throws on non-200 non-429 error", async () => {
     global.fetch = mockFetch({}, 500);

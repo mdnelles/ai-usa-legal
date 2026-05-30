@@ -29,7 +29,7 @@ A Next.js web app for searching U.S. court opinions and oral arguments. Results 
 ## Prerequisites
 
 - Node.js 20+
-- A [CourtListener API token](https://www.courtlistener.com/help/api/rest/#authentication)
+- A [CourtListener API token](https://www.courtlistener.com/help/api/rest/#authentication) — free tier is **125 requests/day** per token (shared across dev and production if you use the same token)
 - An [Anthropic API key](https://console.anthropic.com/) (required for voice search)
 
 ## Getting started

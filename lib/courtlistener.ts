@@ -9,6 +9,32 @@ function authHeaders() {
   return { Authorization: `Token ${token}` };
 }
 
+async function courtListenerErrorMessage(res: Response): Promise<string> {
+  try {
+    const body = (await res.clone().json()) as { detail?: string };
+    if (body.detail) return body.detail;
+  } catch {
+    // non-JSON body
+  }
+  return `CourtListener request failed: ${res.status}`;
+}
+
+/** Daily quota 429s should not be retried — wait hours, not seconds. */
+function isExtendedThrottle(res: Response, detail: string | null): boolean {
+  if (detail?.includes("/day")) return true;
+  const retryAfter = Number(res.headers.get("Retry-After") ?? 0);
+  return retryAfter > 60;
+}
+
+async function readThrottleDetail(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.clone().json()) as { detail?: string };
+    return body.detail ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchWithRetry(
   url: string,
   options: Parameters<typeof fetch>[1] & { next?: { revalidate: number } },
@@ -18,6 +44,10 @@ async function fetchWithRetry(
   for (let attempt = 0; attempt <= retries; attempt++) {
     const res = await fetchWithOptionalTimeout(url, options, timeoutMs);
     if (res.status !== 429) return res;
+
+    const detail = await readThrottleDetail(res);
+    if (isExtendedThrottle(res, detail)) return res;
+
     if (attempt < retries) {
       const retryAfter = Number(res.headers.get("Retry-After") ?? 2) || 2;
       await new Promise((r) => setTimeout(r, retryAfter * 1000));
@@ -64,7 +94,7 @@ export async function searchOpinions(params: SearchParams): Promise<SearchResult
     3,
     SEARCH_TIMEOUT_MS
   );
-  if (res.status === 429) throw new Error("Rate limited by CourtListener — please wait a moment and try again.");
+  if (res.status === 429) throw new Error(await courtListenerErrorMessage(res));
   if (!res.ok) throw new Error(`CourtListener search failed: ${res.status}`);
   return res.json();
 }
@@ -80,28 +110,41 @@ export async function searchAudio(params: SearchParams): Promise<SearchResult> {
     3,
     SEARCH_TIMEOUT_MS
   );
-  if (res.status === 429) throw new Error("Rate limited by CourtListener — please wait a moment and try again.");
+  if (res.status === 429) throw new Error(await courtListenerErrorMessage(res));
   if (!res.ok) throw new Error(`CourtListener audio search failed: ${res.status}`);
   return res.json();
 }
 
 // ── Courts ────────────────────────────────────────────────────────────────────
 
+const COURTS_CACHE_MS = 24 * 60 * 60 * 1000;
+let courtsCache: { data: Court[]; expiresAt: number } | null = null;
+
 export async function getCourts(): Promise<Court[]> {
+  const now = Date.now();
+  if (courtsCache && courtsCache.expiresAt > now) {
+    return courtsCache.data;
+  }
+
   const res = await fetch(`${BASE}/courts/?in_use=true&order_by=position`, {
     headers: authHeaders(),
     next: { revalidate: 3600 },
   });
+  if (res.status === 429) throw new Error(await courtListenerErrorMessage(res));
   if (!res.ok) throw new Error(`Failed to fetch courts: ${res.status}`);
   const data = await res.json();
   let results: Court[] = data.results;
   let next: string | null = data.next;
   while (next) {
     const r = await fetch(next, { headers: authHeaders(), next: { revalidate: 3600 } });
+    if (r.status === 429) throw new Error(await courtListenerErrorMessage(r));
+    if (!r.ok) throw new Error(`Failed to fetch courts: ${r.status}`);
     const d = await r.json();
     results = results.concat(d.results);
     next = d.next;
   }
+
+  courtsCache = { data: results, expiresAt: now + COURTS_CACHE_MS };
   return results;
 }
 
