@@ -58,4 +58,11 @@ describe("rate-limit-client", () => {
     await expect(done).resolves.toBe("ok");
     jest.useRealTimers();
   });
+
+  it("sleep rejects when aborted", async () => {
+    const controller = new AbortController();
+    const done = sleep(5000, controller.signal);
+    controller.abort();
+    await expect(done).rejects.toMatchObject({ name: "AbortError" });
+  });
 });

@@ -1,13 +1,18 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import SearchForm from "@/components/SearchForm";
 import VoiceSearch from "@/components/VoiceSearch";
 import ResultCard from "@/components/ResultCard";
 import DetailPanel from "@/components/DetailPanel";
+import SearchProgressOverlay from "@/components/SearchProgressOverlay";
 import { useDarkMode, useLang } from "@/components/Providers";
 import { fetchWithRateLimitRetry, rateLimitUserMessage } from "@/lib/rate-limit-client";
 import type { SearchParams, SearchResult, SearchHit, SearchType } from "@/lib/types";
+
+function isAbortError(e: unknown): boolean {
+  return e instanceof DOMException && e.name === "AbortError";
+}
 
 export default function Home() {
   const { dark, toggle: toggleDark } = useDarkMode();
@@ -20,58 +25,87 @@ export default function Home() {
   const [searchType, setSearchType] = useState<SearchType>("o");
   const [results, setResults] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [searchExpanded, setSearchExpanded] = useState(true);
   const [selectedHit, setSelectedHit] = useState<SearchHit | null>(null);
   const [pageSize, setPageSize] = useState(5);
+  const searchAbortRef = useRef<AbortController | null>(null);
+
+  const cancelSearch = useCallback(() => {
+    searchAbortRef.current?.abort();
+  }, []);
+
+  const fetchSearchResults = useCallback(
+    async (searchUrl: string, options?: { scrollTop?: boolean }) => {
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+
+      setLoading(true);
+      setLoadingMessage(t.searching);
+      setError(null);
+
+      try {
+        const res = await fetchWithRateLimitRetry(
+          searchUrl,
+          { signal: controller.signal },
+          lang,
+          "search",
+          (seconds) => setLoadingMessage(rateLimitUserMessage(lang, "search", seconds)),
+          controller.signal
+        );
+        if (!res.ok) throw new Error(`Search failed: ${res.status}`);
+        const data: SearchResult = await res.json();
+        data.results = filterResults(data.results);
+        setResults(data);
+        setSearchExpanded(false);
+
+        if (data.count && typeof data.count === "string") {
+          fetch(data.count)
+            .then((r) => r.json())
+            .then((d) => setTotalCount(d.count))
+            .catch(() => null);
+        }
+
+        if (options?.scrollTop) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      } catch (e) {
+        if (isAbortError(e)) return;
+        setError(e instanceof Error ? e.message : "Search failed");
+      } finally {
+        if (searchAbortRef.current === controller) {
+          searchAbortRef.current = null;
+          setLoading(false);
+          setLoadingMessage(null);
+        }
+      }
+    },
+    [lang, t.searching]
+  );
 
   /** Filter out results with no usable title. */
   const filterResults = (hits: SearchHit[]) =>
     hits.filter((h) => (h.caseName?.trim() || h.caseNameFull?.trim() || h.case_name?.trim() || h.case_name_full?.trim()));
 
   const runSearch = useCallback(async (params: SearchParams) => {
-    setLoading(true);
-    setError(null);
     setResults(null);
     setTotalCount(null);
     setSelectedHit(null);
     setSearchParams(params);
 
-    try {
-      const qs = new URLSearchParams();
-      Object.entries(params).forEach(([k, v]) => {
-        if (v !== undefined && v !== "" && v !== false) {
-          qs.append(k, v === true ? "on" : String(v));
-        }
-      });
-
-      qs.append("page_size", String(pageSize));
-      const res = await fetchWithRateLimitRetry(
-        `/api/search?${qs.toString()}`,
-        undefined,
-        lang,
-        "search",
-        (seconds) => setError(rateLimitUserMessage(lang, "search", seconds))
-      );
-      if (!res.ok) throw new Error(`Search failed: ${res.status}`);
-      const data: SearchResult = await res.json();
-      data.results = filterResults(data.results);
-      setResults(data);
-      setSearchExpanded(false); // collapse on results
-
-      if (data.count && typeof data.count === "string") {
-        fetch(data.count)
-          .then((r) => r.json())
-          .then((d) => setTotalCount(d.count))
-          .catch(() => null);
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== false) {
+        qs.append(k, v === true ? "on" : String(v));
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Search failed");
-    } finally {
-      setLoading(false);
-    }
-  }, [pageSize, lang]);
+    });
+    qs.append("page_size", String(pageSize));
+
+    await fetchSearchResults(`/api/search?${qs.toString()}`);
+  }, [pageSize, fetchSearchResults]);
 
   const handleVoiceResult = useCallback(
     (params: Partial<SearchParams>) => {
@@ -83,29 +117,9 @@ export default function Home() {
   );
 
   const loadPage = async (url: string) => {
-    setLoading(true);
-    setError(null);
     setSelectedHit(null);
-    try {
-      const parsed = new URL(url);
-      const qs = parsed.searchParams.toString();
-      const res = await fetchWithRateLimitRetry(
-        `/api/search?${qs}`,
-        undefined,
-        lang,
-        "search",
-        (seconds) => setError(rateLimitUserMessage(lang, "search", seconds))
-      );
-      if (!res.ok) throw new Error("Failed to load page");
-      const data: SearchResult = await res.json();
-      data.results = filterResults(data.results);
-      setResults(data);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load page");
-    } finally {
-      setLoading(false);
-    }
+    const parsed = new URL(url);
+    await fetchSearchResults(`/api/search?${parsed.searchParams.toString()}`, { scrollTop: true });
   };
 
   const hasResults = !!results && !loading;
@@ -196,21 +210,8 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Loading */}
-        {loading && (
-          <div className="flex items-center justify-center py-16">
-            <div className="flex items-center gap-3 text-gray-500 dark:text-gray-400">
-              <svg className="animate-spin h-5 w-5" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-              </svg>
-              {t.searching}
-            </div>
-          </div>
-        )}
-
         {/* Error */}
-        {error && (
+        {error && !loading && (
           <div className="border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 p-4 text-sm text-red-700 dark:text-red-400">
             {error}
           </div>
@@ -300,6 +301,14 @@ export default function Home() {
 
       {/* Detail drawer */}
       <DetailPanel hit={selectedHit} onClose={() => setSelectedHit(null)} />
+
+      {loading && loadingMessage && (
+        <SearchProgressOverlay
+          message={loadingMessage}
+          cancelLabel={t.cancelSearch}
+          onCancel={cancelSearch}
+        />
+      )}
     </div>
   );
 }

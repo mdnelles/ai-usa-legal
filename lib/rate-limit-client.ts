@@ -7,8 +7,23 @@ export interface RateLimitPayload {
   message?: string;
 }
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true }
+    );
+  });
 }
 
 export function formatRateLimitMessage(template: string, seconds: number): string {
@@ -59,20 +74,31 @@ export async function fetchWithRateLimitRetry(
   init: RequestInit | undefined,
   lang: Lang,
   kind: "search" | "ai",
-  onCountdown?: (secondsRemaining: number) => void
+  onCountdown?: (secondsRemaining: number) => void,
+  signal?: AbortSignal
 ): Promise<Response> {
+  const abortSignal = signal ?? init?.signal ?? undefined;
+  const requestInit = abortSignal ? { ...init, signal: abortSignal } : init;
+
   for (let attempt = 0; attempt < MAX_RATE_LIMIT_RETRIES; attempt++) {
-    const res = await fetch(input, init);
+    if (abortSignal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+
+    const res = await fetch(input, requestInit);
     if (res.status !== 429) return res;
 
     const payload = await readRateLimitPayload(res);
     const waitSec = Math.max(1, payload?.retryAfter ?? 30);
 
     for (let remaining = waitSec; remaining >= 1; remaining--) {
+      if (abortSignal?.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
       onCountdown?.(remaining);
-      await sleep(1000);
+      await sleep(1000, abortSignal);
     }
   }
 
-  return fetch(input, init);
+  return fetch(input, requestInit);
 }
