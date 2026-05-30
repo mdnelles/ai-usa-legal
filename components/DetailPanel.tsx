@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import type { SearchHit, OpinionCluster, Opinion } from "@/lib/types";
+import { useLang } from "@/components/Providers";
+import { getRateLimitErrorMessage } from "@/lib/rate-limit-client";
 
 interface Props {
   hit: SearchHit | null;
@@ -121,27 +123,37 @@ function buildReadScript(
 }
 
 export default function DetailPanel({ hit, onClose }: Props) {
+  const { lang, t } = useLang();
   const [detail, setDetail] = useState<ClusterDetail | null>(null);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [activeOpinionIdx, setActiveOpinionIdx] = useState(0);
   const [excerptExpanded, setExcerptExpanded] = useState(false);
   const [reading, setReading] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!hit) { setDetail(null); return; }
+    if (!hit) { setDetail(null); setFetchError(null); return; }
     setDetail(null);
+    setFetchError(null);
     setActiveOpinionIdx(0);
     setExcerptExpanded(false);
     window.speechSynthesis?.cancel();
     setReading(false);
     setLoading(true);
     fetch(`/api/cluster/${hit.cluster_id}`)
-      .then((r) => r.json())
+      .then(async (r) => {
+        if (r.status === 429) {
+          const msg = await getRateLimitErrorMessage(r, lang, "search");
+          throw new Error(msg ?? t.rateLimitSearch.replace("{seconds}", "10"));
+        }
+        if (!r.ok) throw new Error("Failed to load case details");
+        return r.json();
+      })
       .then(setDetail)
-      .catch(console.error)
+      .catch((e) => setFetchError(e instanceof Error ? e.message : "Failed to load case details"))
       .finally(() => setLoading(false));
-  }, [hit?.cluster_id]);
+  }, [hit?.cluster_id, lang, t.rateLimitSearch]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -402,7 +414,13 @@ ${opinionParts.length ? `<div class="section"><div class="section-title">Opinion
             </div>
           )}
 
-          {!loading && hit && (
+          {!loading && fetchError && (
+            <div className="px-6 py-8 text-sm text-red-600 dark:text-red-400">
+              {fetchError}
+            </div>
+          )}
+
+          {!loading && !fetchError && hit && (
             <>
               {/* ── Case Identity ── */}
               <Section title="Case Identity">

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { enforceAiRateLimit } from "@/lib/rate-limit";
 import type { VoiceQueryResult } from "@/lib/types";
 
 const SYSTEM = `You are a legal search assistant helping map spoken queries to structured search parameters for CourtListener's opinion search API.
@@ -51,6 +52,9 @@ interface ConversationMessage {
 }
 
 export async function POST(req: NextRequest) {
+  const limited = enforceAiRateLimit(req);
+  if (limited) return limited;
+
   const body = await req.json() as {
     messages?: ConversationMessage[];
     // legacy single-transcript fallback

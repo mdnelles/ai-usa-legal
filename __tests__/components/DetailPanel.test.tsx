@@ -3,6 +3,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import DetailPanel from "@/components/DetailPanel";
 import type { SearchHit } from "@/lib/types";
+import { translations } from "@/lib/i18n";
+
+jest.mock("@/components/Providers", () => ({
+  useLang: () => ({ t: translations.en, lang: "en" }),
+}));
 
 function makeHit(overrides: Partial<SearchHit> = {}): SearchHit {
   return {

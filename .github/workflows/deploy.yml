@@ -1,0 +1,91 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: true
+
+env:
+  # Change this if the app lives elsewhere on your Ubuntu server.
+  DEPLOY_PATH: /var/www/ai-legal.mikenelles.com/app
+  APP_NAME: ai-legal
+  APP_PORT: 3006
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test -- --watchman=false
+
+  deploy:
+    name: Deploy to Ubuntu
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: 22
+          script_stop: true
+          command_timeout: 20m
+          script: |
+            set -euo pipefail
+
+            DEPLOY_PATH="${{ env.DEPLOY_PATH }}"
+            APP_NAME="${{ env.APP_NAME }}"
+            APP_PORT="${{ env.APP_PORT }}"
+
+            export PORT="$APP_PORT"
+
+            if [ ! -d "$DEPLOY_PATH/.git" ]; then
+              echo "Deploy path is missing or not a git repo: $DEPLOY_PATH"
+              echo "On the server, run:"
+              echo "  sudo mkdir -p $DEPLOY_PATH"
+              echo "  sudo chown -R $USER:$USER $DEPLOY_PATH"
+              echo "  git clone https://github.com/${{ github.repository }}.git $DEPLOY_PATH"
+              exit 1
+            fi
+
+            cd "$DEPLOY_PATH"
+
+            git fetch origin main
+            git reset --hard origin/main
+
+            npm ci
+            npm run build
+
+            if ! command -v pm2 >/dev/null 2>&1; then
+              echo "pm2 is required on the server but was not found in PATH"
+              exit 1
+            fi
+
+            if pm2 describe "$APP_NAME" >/dev/null 2>&1; then
+              pm2 restart "$APP_NAME" --update-env
+            else
+              pm2 start npm --name "$APP_NAME" --cwd "$DEPLOY_PATH" -- start
+            fi
+
+            pm2 save
+
+            echo "Deploy complete."

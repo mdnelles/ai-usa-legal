@@ -75,6 +75,9 @@ npm run dev
 | `ANTHROPIC_API_KEY` | Yes (voice search) | Anthropic API key used by `/api/voice` |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | No | Cloudflare Turnstile site key for `/verify` |
 | `TURNSTILE_SECRET_KEY` | No | Cloudflare Turnstile secret for `/api/verify` |
+| `RATE_LIMIT_SEARCH_SECONDS` | No | Minimum seconds between CourtListener API calls per visitor (default: `10`) |
+| `RATE_LIMIT_AI_PER_MINUTE` | No | Maximum voice/AI requests per visitor per minute (default: `10`) |
+| `RATE_LIMIT_DISABLED` | No | Set to `true` to disable API rate limiting (development only) |
 
 ## Project structure
 

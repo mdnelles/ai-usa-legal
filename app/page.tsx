@@ -6,11 +6,12 @@ import VoiceSearch from "@/components/VoiceSearch";
 import ResultCard from "@/components/ResultCard";
 import DetailPanel from "@/components/DetailPanel";
 import { useDarkMode, useLang } from "@/components/Providers";
+import { getRateLimitErrorMessage } from "@/lib/rate-limit-client";
 import type { SearchParams, SearchResult, SearchHit, SearchType } from "@/lib/types";
 
 export default function Home() {
   const { dark, toggle: toggleDark } = useDarkMode();
-  const { t, toggleLang } = useLang();
+  const { t, toggleLang, lang } = useLang();
 
   const [searchParams, setSearchParams] = useState<Partial<SearchParams>>({
     stat_Published: true,
@@ -47,6 +48,10 @@ export default function Home() {
 
       qs.append("page_size", String(pageSize));
       const res = await fetch(`/api/search?${qs.toString()}`);
+      if (res.status === 429) {
+        const msg = await getRateLimitErrorMessage(res, lang, "search");
+        throw new Error(msg ?? t.rateLimitSearch.replace("{seconds}", "10"));
+      }
       if (!res.ok) throw new Error(`Search failed: ${res.status}`);
       const data: SearchResult = await res.json();
       data.results = filterResults(data.results);
@@ -64,7 +69,7 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [pageSize, lang, t.rateLimitSearch]);
 
   const handleVoiceResult = useCallback(
     (params: Partial<SearchParams>) => {
@@ -83,6 +88,10 @@ export default function Home() {
       const parsed = new URL(url);
       const qs = parsed.searchParams.toString();
       const res = await fetch(`/api/search?${qs}`);
+      if (res.status === 429) {
+        const msg = await getRateLimitErrorMessage(res, lang, "search");
+        throw new Error(msg ?? t.rateLimitSearch.replace("{seconds}", "10"));
+      }
       if (!res.ok) throw new Error("Failed to load page");
       const data: SearchResult = await res.json();
       data.results = filterResults(data.results);

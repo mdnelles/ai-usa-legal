@@ -1,5 +1,8 @@
 import "@testing-library/jest-dom";
 
+// Keep the full test suite from tripping per-IP rate limits in API route tests.
+process.env.RATE_LIMIT_DISABLED = "true";
+
 class MockSpeechSynthesisUtterance {
   text: string;
   lang = "";

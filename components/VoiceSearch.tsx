@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { SearchParams, VoiceQueryResult } from "@/lib/types";
 import { useLang } from "@/components/Providers";
+import { getRateLimitErrorMessage } from "@/lib/rate-limit-client";
 
 interface Props {
   onResult: (params: Partial<SearchParams>) => void;
@@ -87,6 +88,15 @@ export default function VoiceSearch({ onResult }: Props) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ messages: conversationRef.current }),
         });
+
+        if (res.status === 429) {
+          const msg = await getRateLimitErrorMessage(res, lang, "ai");
+          speak(msg ?? t.rateLimitVoice.replace("{seconds}", "10"), speechLang);
+          setErrorMsg(msg ?? t.rateLimitVoice.replace("{seconds}", "10"));
+          setState("error");
+          return;
+        }
+
         const data: VoiceQueryResult = await res.json();
 
         if (data.status === "mapped" && data.params) {
@@ -116,7 +126,7 @@ export default function VoiceSearch({ onResult }: Props) {
         setState("error");
       }
     },
-    [onResult, t, speechLang]
+    [onResult, t, speechLang, lang]
   );
 
   const startListening = useCallback(() => {

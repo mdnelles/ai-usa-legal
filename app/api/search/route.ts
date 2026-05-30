@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchOpinions, searchAudio } from "@/lib/courtlistener";
+import { enforceSearchRateLimit } from "@/lib/rate-limit";
 import type { SearchParams, SearchType } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
+  const limited = enforceSearchRateLimit(req);
+  if (limited) return limited;
+
   const sp = req.nextUrl.searchParams;
 
   const type = (sp.get("type") ?? "o") as SearchType;

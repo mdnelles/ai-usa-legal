@@ -56,6 +56,8 @@ export const translations = {
     voiceSearchError: "Could not understand the query. Please try again.",
     voiceSearchUnsupported: "Speech recognition is not supported in this browser.",
     voiceSearchFailed: "Failed to process voice query.",
+    rateLimitSearch: "Please wait {seconds} more seconds before your next search.",
+    rateLimitVoice: "Please wait {seconds} more seconds before your next voice query.",
   },
   es: {
     appTitle: "Búsqueda de Opiniones Legales",
@@ -112,6 +114,8 @@ export const translations = {
     voiceSearchError: "No se pudo entender la consulta. Por favor intente de nuevo.",
     voiceSearchUnsupported: "El reconocimiento de voz no está disponible en este navegador.",
     voiceSearchFailed: "Error al procesar la búsqueda por voz.",
+    rateLimitSearch: "Espere {seconds} segundos más antes de su próxima búsqueda.",
+    rateLimitVoice: "Espere {seconds} segundos más antes de su próxima consulta por voz.",
   },
 } satisfies Record<Lang, Record<string, string>>;
 

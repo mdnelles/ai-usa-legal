@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { enforceSearchRateLimit } from "@/lib/rate-limit";
 
 const BASE = "https://www.courtlistener.com/api/rest/v4";
 
@@ -7,9 +8,12 @@ function authHeaders() {
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const limited = enforceSearchRateLimit(req);
+  if (limited) return limited;
+
   const { id } = await params;
   const [clusterRes, opinionsRes] = await Promise.all([
     fetch(`${BASE}/clusters/${id}/`, { headers: authHeaders(), next: { revalidate: 300 } }),
