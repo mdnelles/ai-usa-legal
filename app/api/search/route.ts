@@ -3,6 +3,8 @@ import { searchOpinions, searchAudio } from "@/lib/courtlistener";
 import { commitSearchRateLimit, enforceSearchRateLimit, searchRateLimitKey } from "@/lib/rate-limit";
 import type { SearchParams, SearchType } from "@/lib/types";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   const limited = enforceSearchRateLimit(req);
   if (limited) return limited;

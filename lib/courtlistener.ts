@@ -1,6 +1,7 @@
 import type { SearchParams, SearchResult, Court, Audio } from "./types";
 
 const BASE = "https://www.courtlistener.com/api/rest/v4";
+const SEARCH_TIMEOUT_MS = 45_000;
 
 function authHeaders() {
   const token = process.env.COURTLISTENER_API_TOKEN;
@@ -11,10 +12,11 @@ function authHeaders() {
 async function fetchWithRetry(
   url: string,
   options: Parameters<typeof fetch>[1] & { next?: { revalidate: number } },
-  retries = 3
+  retries = 3,
+  timeoutMs?: number
 ): Promise<Response> {
   for (let attempt = 0; attempt <= retries; attempt++) {
-    const res = await fetch(url, options);
+    const res = await fetchWithOptionalTimeout(url, options, timeoutMs);
     if (res.status !== 429) return res;
     if (attempt < retries) {
       const retryAfter = Number(res.headers.get("Retry-After") ?? 2) || 2;
@@ -26,14 +28,42 @@ async function fetchWithRetry(
   throw new Error("Unreachable");
 }
 
+async function fetchWithOptionalTimeout(
+  url: string,
+  options: Parameters<typeof fetch>[1],
+  timeoutMs?: number
+): Promise<Response> {
+  if (!timeoutMs) return fetch(url, options);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(
+        "CourtListener search timed out — try a narrower query or try again in a moment."
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ── Search ────────────────────────────────────────────────────────────────────
 
 export async function searchOpinions(params: SearchParams): Promise<SearchResult> {
   const qs = buildSearchQS({ ...params, type: params.type ?? "o" });
-  const res = await fetchWithRetry(`${BASE}/search/?${qs}`, {
-    headers: authHeaders(),
-    next: { revalidate: 60 },
-  });
+  const res = await fetchWithRetry(
+    `${BASE}/search/?${qs}`,
+    {
+      headers: authHeaders(),
+      cache: "no-store",
+    },
+    3,
+    SEARCH_TIMEOUT_MS
+  );
   if (res.status === 429) throw new Error("Rate limited by CourtListener — please wait a moment and try again.");
   if (!res.ok) throw new Error(`CourtListener search failed: ${res.status}`);
   return res.json();
@@ -41,10 +71,15 @@ export async function searchOpinions(params: SearchParams): Promise<SearchResult
 
 export async function searchAudio(params: SearchParams): Promise<SearchResult> {
   const qs = buildSearchQS({ ...params, type: "oa" });
-  const res = await fetchWithRetry(`${BASE}/search/?${qs}`, {
-    headers: authHeaders(),
-    next: { revalidate: 60 },
-  });
+  const res = await fetchWithRetry(
+    `${BASE}/search/?${qs}`,
+    {
+      headers: authHeaders(),
+      cache: "no-store",
+    },
+    3,
+    SEARCH_TIMEOUT_MS
+  );
   if (res.status === 429) throw new Error("Rate limited by CourtListener — please wait a moment and try again.");
   if (!res.ok) throw new Error(`CourtListener audio search failed: ${res.status}`);
   return res.json();
