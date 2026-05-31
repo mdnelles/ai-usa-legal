@@ -7,6 +7,7 @@ export async function GET() {
     return NextResponse.json(courts);
   } catch (err) {
     console.error(err);
-    return NextResponse.json({ error: "Failed to fetch courts" }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Failed to fetch courts";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

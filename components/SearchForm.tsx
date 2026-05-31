@@ -90,7 +90,13 @@ export default function SearchForm({
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
-    fetch("/api/courts").then((r) => r.json()).then(setCourts).catch(console.error);
+    fetch("/api/courts")
+      .then(async (r) => {
+        const data = await r.json();
+        if (!r.ok || !Array.isArray(data)) return;
+        setCourts(data);
+      })
+      .catch(console.error);
   }, []);
 
   useEffect(() => {
