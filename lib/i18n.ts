@@ -3,6 +3,8 @@ export type Lang = "en" | "es";
 export const translations = {
   en: {
     appTitle: "Legal Opinion Search",
+    navSearch: "Search",
+    navAbout: "About",
     poweredBy: "Powered by",
     voiceSearch: "Voice Search",
     advancedOptions: "Advanced Search Options",
@@ -63,6 +65,8 @@ export const translations = {
   },
   es: {
     appTitle: "Búsqueda de Opiniones Legales",
+    navSearch: "Búsqueda",
+    navAbout: "Acerca de",
     poweredBy: "Desarrollado por",
     voiceSearch: "Búsqueda por Voz",
     advancedOptions: "Opciones de Búsqueda Avanzada",

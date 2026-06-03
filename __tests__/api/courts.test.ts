@@ -26,6 +26,6 @@ describe("GET /api/courts", () => {
     const res = await GET();
     expect(res.status).toBe(500);
     const body = await res.json();
-    expect(body.error).toBe("Failed to fetch courts");
+    expect(body.error).toBe("upstream fail");
   });
 });
