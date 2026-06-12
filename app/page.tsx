@@ -15,7 +15,9 @@ import type { SearchParams, SearchResult, SearchHit, SearchType } from "@/lib/ty
 function isAbortError(e: unknown): boolean {
   return e instanceof DOMException && e.name === "AbortError";
 }
-
+// open spec
+// spec kit
+// memory systems
 export default function Home() {
   const { t, lang } = useLang();
 
